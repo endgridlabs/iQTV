@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Updates install for real:** 2.1.0's Settings › About › Updates couldn't install (Android's installer can't read the
+  app's own storage) and the home screen didn't come back after. Fixed: tested on a OnePlus TV, an update takes about
+  five seconds and Home reopens by itself. From 2.1.0, install this one by hand once; later ones install from the TV.
+
 ## 2.1.0 — updates, IMDb ratings and a cleaner app
 
 - **Updates from GitHub:** once a day iQTV+ checks for a newer release; the home screen says so once, and Settings ›

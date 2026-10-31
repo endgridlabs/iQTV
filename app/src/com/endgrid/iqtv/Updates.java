@@ -139,11 +139,15 @@ final class Updates {
                 main.post(progress);
                 try (Adb adb = Adb.connect(c, 10_000, null)) {
                     AppLog.w("update: installing " + version);
-                    // One command: it goes on in the TV's shell after Android stops this app to replace it, then
-                    // opens the home screen again.
-                    String out = adb.shell("pm install -r '" + apk.getPath() + "' && am start -a android.intent.action.MAIN"
-                            + " -c android.intent.category.HOME");
-                    if (!out.contains("Success")) throw new IOException(out.trim());
+                    // The installer (system_server) can't read the app's storage, so the APK goes where adb install
+                    // puts it. Android stops this app to replace it, which ends our connection: the shell ignores that
+                    // (HUP, PIPE) and goes on to open the home screen again. Still here afterwards: it failed.
+                    String tmp = "/data/local/tmp/iqtv-update.apk", log = "/data/local/tmp/iqtv-update.log";
+                    adb.shell("trap '' HUP PIPE; rm -f " + log + "; cp '" + apk.getPath() + "' " + tmp + " && pm install -r " + tmp + " > " + log
+                            + " 2>&1; rm -f " + tmp + "; am start -a android.intent.action.MAIN -c android.intent.category.HOME"
+                            + " > /dev/null 2>&1");
+                    String out = adb.shell("cat " + log + " 2>/dev/null; rm -f " + log);
+                    if (!out.contains("Success")) throw new IOException(out.trim().isEmpty() ? Ui.tr("The update didn't finish.") : out.trim());
                 }
             } catch (Exception e) {
                 error = e.getMessage() == null ? e.toString() : e.getMessage();
