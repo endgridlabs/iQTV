@@ -2047,6 +2047,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void appsChanged() {
         appsStale = true;
+        if (recs != null) recs.appsChanged();
         if (running) reloadSoon();
     }
 

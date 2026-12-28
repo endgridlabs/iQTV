@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A smoother home screen:** Home froze for about 0.7 seconds each time the featured title changed, because it asked the
+  TV again and again which apps are installed. It now remembers the answer until your apps change.
 - **Updates install for real:** 2.1.0's Settings › About › Updates couldn't install (Android's installer can't read the
   app's own storage) and the home screen didn't come back after. Fixed: tested on a OnePlus TV, an update takes about
   five seconds and Home reopens by itself. From 2.1.0, install this one by hand once; later ones install from the TV.

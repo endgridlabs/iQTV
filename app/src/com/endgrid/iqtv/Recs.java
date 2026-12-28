@@ -292,8 +292,12 @@ final class Recs {
         long now = android.os.SystemClock.uptimeMillis(), stamp = (listAt * 31 + tasteAt) * 31 + Prefs.version;
         List<Section> cached = sectionsNow;
         if (cached != null && stamp == sectionsStamp && now - sectionsAt < 3000) return cached;
-        List<Section> out = makeSections(false);
-        highlightsNow = makeSections(true);
+        // Both lists come from the same watch history: gone through once.
+        Taste t = taste();
+        List<Pick> started = new ArrayList<>(), seen = new ArrayList<>();
+        if (hasKey(context)) watched(t, started, seen);
+        List<Section> out = makeSections(false, t, started, seen);
+        highlightsNow = makeSections(true, t, started, seen);
         sectionsNow = out;
         sectionsStamp = (listAt * 31 + tasteAt) * 31 + Prefs.version;
         sectionsAt = now;
@@ -382,12 +386,9 @@ final class Recs {
     }
 
     /** The rows in your order: the ones that are on, or with `all` every one (highlights). */
-    private List<Section> makeSections(boolean all) {
+    private List<Section> makeSections(boolean all, Taste t, List<Pick> started, List<Pick> seen) {
         List<Section> out = new ArrayList<>();
         if (!hasKey(context)) return out;
-        Taste t = taste();
-        List<Pick> started = new ArrayList<>(), seen = new ArrayList<>();
-        watched(t, started, seen);
         for (String id : rowOrder()) {
             if (!all && !rowOn(id)) continue;
             switch (id) {
@@ -564,9 +565,9 @@ final class Recs {
         boolean unresolved = false;
         for (WatchLog.Entry e : t.log) {
             if (e.lastAt < since || !installed(e.pkg)) continue;
-            String name = e.show.isEmpty() ? e.title : e.show;
-            if (!shown.add(WatchLog.norm(name))) continue;   // a series once, at its latest episode
-            if (taste.getLong("cwhide:" + WatchLog.norm(name), 0) >= e.lastAt) continue;   // removed, not played since
+            String name = e.show.isEmpty() ? e.title : e.show, norm = e.show.isEmpty() ? e.nTitle() : e.nShow();
+            if (!shown.add(norm)) continue;   // a series once, at its latest episode
+            if (taste.getLong("cwhide:" + norm, 0) >= e.lastAt) continue;   // removed, not played since
             if (!e.done() && started.size() >= CONTINUE_MAX) continue;
             Pick p = new Pick();
             p.kind = "watched";
@@ -574,7 +575,7 @@ final class Recs {
             p.pkg = e.pkg;
             p.app = serviceOf(e.pkg);
             p.detailed = true;
-            String found = taste.getString(WATCHED_KEY + WatchLog.norm(name), null);
+            String found = taste.getString(WATCHED_KEY + norm, null);
             if (found == null) {
                 unresolved = true;
             } else if (!found.startsWith("-")) {
@@ -585,7 +586,7 @@ final class Recs {
                     p.backdrop = f[2].isEmpty() ? null : f[2];
                 }
             }
-            if (p.id == 0) p.id = WatchLog.norm(name).hashCode();
+            if (p.id == 0) p.id = norm.hashCode();
             // No TMDB picture (an episode's name, say): the one the app published with what it played.
             File art = p.backdrop == null ? WatchLog.artFile(context, e.pkg, e.title) : null;
             if (art != null && art.exists()) p.thumb = "file:" + art.getPath();
@@ -1631,7 +1632,23 @@ final class Recs {
     private boolean installed(String pkg) {
         Providers.Provider p = Providers.byPackage(pkg);
         if (p != null && Prefs.hiddenServices().contains(p.key)) return false;
-        return HomeApps.launchIntent(context.getPackageManager(), pkg) != null;
+        // Asking the system takes several ms on a TV, and the rows ask for every title: the answer is kept until the
+        // apps change (appsChanged), at most 5 minutes.
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - installedAt > 300_000L) {
+            installedNow = new java.util.concurrent.ConcurrentHashMap<>();
+            installedAt = now;
+        }
+        return installedNow.computeIfAbsent(pkg, k -> HomeApps.launchIntent(context.getPackageManager(), k) != null);
+    }
+
+    private volatile Map<String, Boolean> installedNow = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile long installedAt;
+
+    /** An app was installed, removed or changed: the rows ask again which ones the TV has. */
+    void appsChanged() {
+        installedNow = new java.util.concurrent.ConcurrentHashMap<>();
+        sectionsNow = null;
     }
 
     private long sourceStamp() {
